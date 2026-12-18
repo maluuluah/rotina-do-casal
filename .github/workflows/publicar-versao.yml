@@ -53,11 +53,18 @@ jobs:
           FORCAR: ${{ inputs.forcar_publicacao }}
         run: |
           $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
           $tag = "v${{ steps.versao.outputs.version }}"
           $existe = $false
           $completa = $false
+          # Sem release ainda, o gh devolve código 1: isso é esperado
+          # (é a primeira publicação), não um erro da etapa. O código
+          # é capturado na hora e zerado no fim, porque o PowerShell
+          # do Actions encerra a etapa com o último $LASTEXITCODE.
           $json = gh release view $tag --json assets 2>$null
-          if ($LASTEXITCODE -eq 0 -and $json) {
+          $codigoGh = $LASTEXITCODE
+          $global:LASTEXITCODE = 0
+          if ($codigoGh -eq 0 -and $json) {
             $existe = $true
             $nomes = @((($json | ConvertFrom-Json).assets) | ForEach-Object { $_.name })
             $completa = ($nomes -contains 'Rotina-do-Casal-Instalador.exe') -and
@@ -71,6 +78,9 @@ jobs:
           } else {
             Write-Host "Release $tag já existe com instalador e update.json; nada a fazer. Aumente app/VERSION para lançar uma versão nova."
           }
+          # Release ausente é sucesso desta verificação: não deixar o
+          # código 1 do gh vazar como falha da etapa.
+          $global:LASTEXITCODE = 0
 
       - name: Preparar o Go
         if: steps.verificar.outputs.publicar == 'true'
@@ -99,7 +109,10 @@ jobs:
             throw "O instalador do WebView2 baixado não parece válido."
           }
           python -m pip install --quiet pillow
+          if ($LASTEXITCODE -ne 0) { throw "Falhou ao instalar o Pillow." }
           python scripts/gerar-icone.py
+          if ($LASTEXITCODE -ne 0) { throw "Falhou ao gerar o ícone." }
+          $global:LASTEXITCODE = 0
 
       # versioninfo.json e app.manifest acompanham app/VERSION, para
       # a versão nunca divergir entre programa, instalador e release.
@@ -131,9 +144,13 @@ jobs:
         working-directory: app
         run: |
           go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@latest
-          & "$(go env GOPATH)\bin\goversioninfo.exe" -64 `
+          if ($LASTEXITCODE -ne 0) { throw "Falhou ao instalar o goversioninfo." }
+          $gopath = go env GOPATH
+          if ($LASTEXITCODE -ne 0 -or -not $gopath) { throw "Falhou ao ler o GOPATH." }
+          & "$gopath\bin\goversioninfo.exe" -64 `
             -o resource_windows_amd64.syso versioninfo.json
           if ($LASTEXITCODE -ne 0) { throw "goversioninfo falhou." }
+          $global:LASTEXITCODE = 0
 
       - name: Testar
         if: steps.verificar.outputs.publicar == 'true'
@@ -141,7 +158,10 @@ jobs:
         working-directory: app
         env:
           ROTINA_UPDATE_URL: "off"
-        run: go test ./...
+        run: |
+          go test ./...
+          if ($LASTEXITCODE -ne 0) { throw "Os testes falharam." }
+          $global:LASTEXITCODE = 0
 
       - name: Compilar o instalador
         if: steps.verificar.outputs.publicar == 'true'
@@ -156,6 +176,7 @@ jobs:
           go build -trimpath -ldflags="-s -w -H windowsgui" `
             -o ../dist/Rotina-do-Casal-Instalador.exe .
           if ($LASTEXITCODE -ne 0) { throw "A compilação falhou." }
+          $global:LASTEXITCODE = 0
 
       # O update.json é o feed que o programa consulta ao abrir:
       # https://github.com/maluuluah/rotina-do-casal/releases/latest/download/update.json
@@ -196,6 +217,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
           $versao = "${{ steps.versao.outputs.version }}"
           $tag = "v$versao"
           $arquivos = @("dist/Rotina-do-Casal-Instalador.exe", "dist/update.json")
@@ -209,8 +231,13 @@ jobs:
             $argumentos = @("release", "create", $tag) + $arquivos + @(
               "--title", "Rotina do casal v$versao",
               "--notes-file", "dist/notas-release.md", "--latest")
+            # Sem a tag ainda, o gh devolve código diferente de zero:
+            # esperado, não é erro. Captura e zera para não vazar
+            # como falha da etapa (idem à verificação da release).
             gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag" 2>$null | Out-Null
-            if ($LASTEXITCODE -ne 0) {
+            $codigoTag = $LASTEXITCODE
+            $global:LASTEXITCODE = 0
+            if ($codigoTag -ne 0) {
               # Tag ainda não existe: cria apontando para este commit.
               $argumentos += @("--target", $env:GITHUB_SHA)
             }
@@ -218,3 +245,4 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Falhou ao criar a release $tag." }
           }
           Write-Host "Release $tag publicada com Rotina-do-Casal-Instalador.exe e update.json."
+          $global:LASTEXITCODE = 0
