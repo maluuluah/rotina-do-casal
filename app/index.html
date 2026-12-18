@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rotina do casal</title>
+<style>
+*{box-sizing:border-box}
+:root{--pink:#e75480;--pink2:#c2185b;--bg:#fff5f8;--card:#fff;--ink:#40222e;--muted:#8a6472;--line:#f3d3de;--ok:#2e9e6b}
+body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:11px 18px;background:var(--pink);color:#fff;font-weight:600}
+button:hover{background:var(--pink2)}
+button.ghost{background:#fff;color:var(--pink2);border:1px solid var(--line)}
+button.small{padding:6px 12px;font-size:.88rem}
+button.danger{background:#fff;color:#c0392b;border:1px solid #f0c9c4}
+input,select,textarea{font:inherit;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
+label{display:block;font-size:.88rem;font-weight:600;margin:12px 0 5px}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 90px}
+.hero{background:linear-gradient(135deg,#f8bbd0,#f48fb1 55%,#ec407a);color:#fff;border-radius:24px;padding:34px 28px;text-align:center;box-shadow:0 10px 30px rgba(194,24,91,.25)}
+.hero h1{margin:6px 0 8px;font-size:2.2rem}
+.hero p{margin:0;opacity:.95}
+.heart{font-size:2.6rem;line-height:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;margin-top:18px;box-shadow:0 3px 12px rgba(194,24,91,.06)}
+.auth{max-width:460px;margin:0 auto}
+.tabs{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.tabs button{background:#fff;color:var(--muted);border:1px solid var(--line)}
+.tabs button.on{background:var(--pink);color:#fff;border-color:var(--pink)}
+.err{background:#fdecea;color:#a93226;border-radius:12px;padding:11px 14px;margin-top:14px;display:none}
+.note{color:var(--muted);font-size:.9rem;line-height:1.5}
+.hidden{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.grid .card{margin-top:0}
+.big{font-size:1.7rem;font-weight:700;color:var(--pink2)}
+.item{display:flex;gap:12px;align-items:flex-start;padding:13px 4px;border-bottom:1px solid #f9e3eb}
+.item:last-child{border-bottom:0}
+.item .main{flex:1;min-width:0}
+.item .title{font-weight:600;overflow-wrap:anywhere}
+.item .meta{color:var(--muted);font-size:.88rem;margin-top:2px}
+.done .title{text-decoration:line-through;color:var(--muted)}
+.check{width:24px;height:24px;flex:none;border-radius:50%;border:2px solid var(--pink);background:#fff;color:#fff;padding:0;font-size:.85rem;line-height:1}
+.check.on{background:var(--ok);border-color:var(--ok)}
+.tag{display:inline-block;background:#fce4ec;color:var(--pink2);border-radius:999px;padding:2px 10px;font-size:.78rem;font-weight:600;margin-left:6px}
+.tag.late{background:#fdecea;color:#a93226}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1;min-width:130px}
+.row .narrow{flex:0 1 150px}
+.actions{display:flex;gap:6px;flex:none}
+.empty{color:var(--muted);text-align:center;padding:22px 10px}
+.code{font-size:1.8rem;font-weight:800;letter-spacing:.25em;color:var(--pink2);text-align:center;background:#fff0f5;border:2px dashed var(--pink);border-radius:16px;padding:14px;margin:12px 0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#40222e;color:#fff;padding:12px 20px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.25);display:none;z-index:9;max-width:92vw;text-align:center}
+h2{margin:4px 0 6px}
+h3{margin:0 0 8px}
+.section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+@media(max-width:560px){.hero h1{font-size:1.7rem}.item{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- Tela de abertura / inscrição -->
+<section id="authView">
+  <div class="hero">
+    <div class="heart">💗</div>
+    <h1>Rotina do casal</h1>
+    <p>Planos, tarefas e compras de vocês dois, num lugar só.</p>
+  </div>
+  <div class="card auth">
+    <div class="tabs" style="margin-top:0">
+      <button id="tabRegister" class="on" onclick="authMode('register')">Criar conta</button>
+      <button id="tabInvite" onclick="authMode('invite')">Recebi um convite</button>
+      <button id="tabLogin" onclick="authMode('login')">Já tenho conta</button>
+    </div>
+    <div id="authErr" class="err"></div>
+    <form id="authForm">
+      <div id="nameField">
+        <label for="aName">Seu nome</label>
+        <input id="aName" autocomplete="name" placeholder="Como seu par te chama?">
+      </div>
+      <label for="aEmail">E-mail</label>
+      <input id="aEmail" type="email" autocomplete="email" placeholder="voce@email.com">
+      <label for="aPass">Senha</label>
+      <input id="aPass" type="password" autocomplete="current-password" placeholder="Sua senha">
+      <div id="inviteField" class="hidden">
+        <label for="aInvite">Código de convite do seu par</label>
+        <input id="aInvite" placeholder="Ex.: ABC234" style="text-transform:uppercase">
+      </div>
+      <p class="note" id="authNote">Você cria sua conta e recebe um código para convidar seu par. Cada um tem a sua conta, e vocês compartilham o mesmo espaço.</p>
+      <button type="submit" id="authBtn" style="width:100%;margin-top:8px">Criar minha conta</button>
+    </form>
+    <p class="note">Nesta versão de PC, as contas e os dados ficam salvos neste computador. Para seu par entrar com o convite, ele usa este mesmo PC.</p>
+    <p class="note" style="text-align:center">Versão <span id="authVersion">…</span></p>
+  </div>
+</section>
+
+<!-- App -->
+<section id="appView" class="hidden">
+  <div class="hero">
+    <div class="heart">💗</div>
+    <h1 id="coupleTitle">Rotina do casal</h1>
+    <p id="greeting"></p>
+  </div>
+  <nav class="tabs">
+    <button data-tab="hoje" class="on" onclick="showTab('hoje')">Hoje</button>
+    <button data-tab="planos" onclick="showTab('planos')">Planos</button>
+    <button data-tab="tarefas" onclick="showTab('tarefas')">Tarefas</button>
+    <button data-tab="compras" onclick="showTab('compras')">Compras</button>
+    <button data-tab="conta" onclick="showTab('conta')">Conta</button>
+  </nav>
+  <div id="updateBanner" class="card hidden" style="border-color:var(--pink)">
+    <h3 id="updateBannerTitle">Tem versão nova 💗</h3>
+    <p class="note" id="updateBannerNotes"></p>
+    <div class="row">
+      <button onclick="installUpdate()">Baixar e instalar agora</button>
+      <button class="ghost" onclick="document.getElementById('updateBanner').classList.add('hidden')">Agora não</button>
+    </div>
+  </div>
+
+  <div id="tab-hoje">
+    <div id="inviteBanner" class="card hidden">
+      <h3>Convide seu par 💌</h3>
+      <p class="note">Passe este código para ele criar a conta dele neste PC, em “Recebi um convite”. Aí vocês compartilham planos, tarefas e compras.</p>
+      <div class="code" id="inviteCodeHoje"></div>
+      <button class="ghost" onclick="copyInvite()">Copiar código</button>
+    </div>
+    <div class="grid" style="margin-top:18px">
+      <div class="card"><h3>Próximo plano</h3><div id="nextPlan"></div></div>
+      <div class="card"><h3>Tarefas de hoje</h3><div id="todayTasks"></div></div>
+      <div class="card"><h3>Falta comprar</h3><div id="shopSummary"></div></div>
+    </div>
+  </div>
+
+  <div id="tab-planos" class="hidden">
+    <div class="card">
+      <h2 id="planFormTitle">Novo plano</h2>
+      <form id="planForm">
+        <label>O que vocês vão fazer?</label>
+        <input id="pTitle" placeholder="Ex.: Jantar de sexta, viagem, cinema...">
+        <div class="row">
+          <div><label>Data</label><input id="pDate" type="date"></div>
+          <div class="narrow"><label>Hora</label><input id="pTime" type="time"></div>
+          <div><label>Lugar</label><input id="pPlace" placeholder="Onde?"></div>
+        </div>
+        <label>Detalhes</label>
+        <input id="pNotes" placeholder="Algo para lembrar?">
+        <div class="row" style="margin-top:14px">
+          <button type="submit" id="planBtn">Adicionar plano</button>
+          <button type="button" class="ghost hidden" id="planCancel" onclick="resetPlanForm()">Cancelar edição</button>
+        </div>
+      </form>
+    </div>
+    <div class="card"><h2>Planos de vocês</h2><div id="planList"></div></div>
+  </div>
+
+  <div id="tab-tarefas" class="hidden">
+    <div class="card">
+      <h2 id="taskFormTitle">Nova tarefa</h2>
+      <form id="taskForm">
+        <label>O que precisa ser feito?</label>
+        <input id="tTitle" placeholder="Ex.: Lavar a louça, pagar a conta de luz...">
+        <div class="row">
+          <div><label>Quem faz?</label><select id="tAssignee"></select></div>
+          <div><label>Até quando?</label><input id="tDue" type="date"></div>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button type="submit" id="taskBtn">Adicionar tarefa</button>
+          <button type="button" class="ghost hidden" id="taskCancel" onclick="resetTaskForm()">Cancelar edição</button>
+        </div>
+      </form>
+    </div>
+    <div class="card"><h2>Tarefas</h2><div id="taskList"></div></div>
+  </div>
+
+  <div id="tab-compras" class="hidden">
+    <div class="card">
+      <h2 id="shopFormTitle">Adicionar à lista</h2>
+      <form id="shopForm">
+        <label>O que falta comprar?</label>
+        <input id="sName" placeholder="Ex.: Café, detergente, frango...">
+        <div class="row">
+          <div><label>Categoria</label>
+            <select id="sCategory">
+              <option>Mercado</option><option>Casa</option><option>Limpeza</option>
+              <option>Higiene</option><option>Farmácia</option><option>Outros</option>
+            </select></div>
+          <div class="narrow"><label>Quantidade</label><input id="sQty" value="1"></div>
+          <div class="narrow"><label>Preço estimado (R$)</label><input id="sPrice" type="number" min="0" step="0.01" placeholder="0,00"></div>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button type="submit" id="shopBtn">Adicionar item</button>
+          <button type="button" class="ghost hidden" id="shopCancel" onclick="resetShopForm()">Cancelar edição</button>
+        </div>
+      </form>
+    </div>
+    <div class="card">
+      <div class="section-head"><h2>Lista de compras</h2><div id="shopTotal" class="big"></div></div>
+      <div id="shopList"></div>
+    </div>
+  </div>
+
+  <div id="tab-conta" class="hidden">
+    <div class="card">
+      <h2>Sua conta</h2>
+      <p class="note" id="accountInfo"></p>
+      <form id="profileForm">
+        <label>Seu nome</label>
+        <div class="row"><input id="profileName"><button type="submit" class="narrow">Salvar nome</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Convite do casal</h2>
+      <p class="note" id="inviteInfo"></p>
+      <div class="code" id="inviteCodeConta"></div>
+      <div class="row">
+        <button class="ghost" onclick="copyInvite()">Copiar código</button>
+        <button class="ghost" onclick="newInvite()">Gerar outro código</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Versão e atualização</h2>
+      <p class="note">Versão atual: <strong id="appVersion">…</strong></p>
+      <p class="note" id="updateStatus">O programa verifica se há versão nova ao abrir, direto das releases do GitHub, e só instala depois da sua confirmação, conferindo a integridade antes. Seus dados são mantidos.</p>
+      <div class="row">
+        <button class="ghost" onclick="checkUpdate(true)">Verificar atualização</button>
+      </div>
+      <label for="updateUrl">Endereço de atualização (feed)</label>
+      <input id="updateUrl" placeholder="https://github.com/maluuluah/rotina-do-casal/releases/latest/download/update.json">
+      <p class="note">Este é o endereço padrão das atualizações, nas releases do GitHub. Não precisa mexer: se apagar e salvar, o programa volta sozinho para esse endereço.</p>
+      <div class="row">
+        <button class="ghost" onclick="saveUpdateUrl()">Salvar endereço</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Sair</h2>
+      <p class="note">Seus dados continuam salvos neste PC. Seu par pode entrar com a conta dele aqui também.</p>
+      <button class="danger" onclick="logout()">Sair da minha conta</button>
+    </div>
+  </div>
+</section>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+let me=null, state={plans:[],tasks:[],shopping:[]};
+let mode='register', editing={plan:null,task:null,shop:null};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function fmtDate(s){if(!s)return '';const[y,m,d]=s.split('-');return d+'/'+m+'/'+y}
+function toast(msg){const t=$('toast');t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',3600)}
+let __rpcId=0;const __rpcWait={};
+window.__rotinaResolve=(id,payload)=>{const w=__rpcWait[id];if(!w)return;delete __rpcWait[id];
+  try{w.resolve(JSON.parse(payload))}catch(e){w.reject(e)}};
+async function api(path,method='GET',body){
+  if(window.rotinaApi){
+    // Janela do próprio programa: a tela fala direto com o aplicativo
+    // instalado, sem site, sem endereço e sem navegador.
+    const id=++__rpcId;
+    const env=await new Promise((resolve,reject)=>{
+      __rpcWait[id]={resolve,reject};
+      window.rotinaApi(id,method,path,body?JSON.stringify(body):'');
+    });
+    if(env.status<200||env.status>=300)
+      throw new Error((env.data&&env.data.error)||'Algo deu errado. Tente de novo.');
+    return env.data;
+  }
+  const r=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(data.error||'Algo deu errado. Tente de novo.');
+  return data;
+}
+function authMode(m){
+  mode=m;
+  $('tabRegister').classList.toggle('on',m==='register');
+  $('tabInvite').classList.toggle('on',m==='invite');
+  $('tabLogin').classList.toggle('on',m==='login');
+  $('nameField').classList.toggle('hidden',m==='login');
+  $('inviteField').classList.toggle('hidden',m!=='invite');
+  $('authBtn').textContent=m==='login'?'Entrar':(m==='invite'?'Criar conta e entrar no espaço':'Criar minha conta');
+  $('authNote').textContent=m==='login'?'Entre com a conta que você criou neste PC.':
+    m==='invite'?'Crie sua conta com o código que seu par te passou e vocês passam a compartilhar tudo.':
+    'Você cria sua conta e recebe um código para convidar seu par. Cada um tem a sua conta, e vocês compartilham o mesmo espaço.';
+  $('authErr').style.display='none';
+}
+$('authForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const err=$('authErr');err.style.display='none';
+  try{
+    if(mode==='login'){
+      me=await api('/api/login','POST',{email:$('aEmail').value,password:$('aPass').value});
+    }else{
+      me=await api('/api/register','POST',{name:$('aName').value,email:$('aEmail').value,
+        password:$('aPass').value,inviteCode:mode==='invite'?$('aInvite').value:''});
+      toast(mode==='invite'?'Conta criada! Vocês já estão conectados 💗':'Conta criada! Seu código de convite está na tela Hoje 💌');
+    }
+    await enterApp();
+  }catch(ex){err.textContent=ex.message;err.style.display='block'}
+});
+async function enterApp(){
+  $('authView').classList.add('hidden');
+  $('appView').classList.remove('hidden');
+  await refresh();
+  loadUpdateConfig();
+  checkUpdate(false);
+}
+let pendingUpdate=null;
+async function loadUpdateConfig(){
+  try{
+    const cfg=await api('/api/update/config');
+    $('appVersion').textContent=cfg.version;
+    $('authVersion').textContent=cfg.version;
+    $('updateUrl').value=cfg.updateUrl||'';
+  }catch(e){}
+}
+async function saveUpdateUrl(){
+  try{
+    const cfg=await api('/api/update/config','POST',{updateUrl:$('updateUrl').value.trim()});
+    $('updateUrl').value=cfg.updateUrl||'';
+    toast(cfg.updateUrl?'Endereço de atualização salvo 💗':'Atualização automática desativada neste PC.');
+    checkUpdate(true);
+  }catch(ex){toast(ex.message)}
+}
+async function checkUpdate(manual){
+  try{
+    const r=await api('/api/update/check','POST',{});
+    $('appVersion').textContent=r.version;
+    if(r.updateAvailable){
+      pendingUpdate=r;
+      $('updateBannerTitle').textContent='Tem versão nova: '+r.latestVersion+' (você está na '+r.version+') 💗';
+      $('updateBannerNotes').textContent=r.notes||'Baixe e instale sem perder nada: suas contas, planos, tarefas e compras são mantidos.';
+      $('updateBanner').classList.remove('hidden');
+      $('updateStatus').textContent='Versão '+r.latestVersion+' disponível. '+(r.notes||'');
+    }else{
+      pendingUpdate=null;
+      $('updateBanner').classList.add('hidden');
+      if(manual)$('updateStatus').textContent=r.enabled?
+        'Você já está na versão mais recente ('+r.version+'). 💗':r.message;
+    }
+    if(manual&&r.updateAvailable)toast('Tem versão nova: '+r.latestVersion+' 💗');
+  }catch(ex){
+    if(manual){$('updateStatus').textContent=ex.message;toast(ex.message)}
+  }
+}
+async function installUpdate(){
+  if(!pendingUpdate)return;
+  if(!confirm('Instalar a versão '+pendingUpdate.latestVersion+' agora?\n\nO programa vai baixar a atualização, conferir a integridade dela, fechar e reabrir já atualizado. Suas contas, planos, tarefas e compras são mantidos.'))return;
+  toast('Baixando e conferindo a atualização…');
+  $('updateStatus').textContent='Baixando e conferindo a atualização…';
+  try{
+    const r=await api('/api/update/install','POST',{});
+    $('updateStatus').textContent=r.message||'Atualização pronta. O programa vai fechar e reabrir atualizado 💗';
+    toast('Atualização conferida! Fechando para instalar… 💗');
+  }catch(ex){$('updateStatus').textContent=ex.message;toast(ex.message)}
+}
+async function refresh(){
+  me=await api('/api/me');
+  state=await api('/api/state');
+  render();
+}
+function showTab(name){
+  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===name));
+  ['hoje','planos','tarefas','compras','conta'].forEach(t=>$('tab-'+t).classList.toggle('hidden',t!==name));
+}
+function assigneeName(a){
+  if(a==='ambos')return 'Nós dois';
+  if(a===me.id)return me.name;
+  return me.partnerName||'Meu par';
+}
+function render(){
+  const partner=me.partnerName||'seu par';
+  $('coupleTitle').textContent=me.partnerName?me.name+' & '+me.partnerName:'Rotina do casal';
+  $('greeting').textContent='Oi, '+me.name+'! '+(me.partnerName?'Tudo de vocês dois, num lugar só.':'Convide '+partner+' para compartilhar tudo.');
+  $('inviteBanner').classList.toggle('hidden',!!me.partnerName);
+  $('inviteCodeHoje').textContent=me.inviteCode;
+  $('inviteCodeConta').textContent=me.inviteCode;
+  $('accountInfo').textContent=me.name+' · '+me.email+(me.partnerName?' · conectado(a) com '+me.partnerName:' · ainda sem par conectado');
+  $('profileName').value=me.name;
+  $('inviteInfo').textContent=me.partnerName?
+    'Vocês dois já estão conectados. O código abaixo só serve se precisarem reconectar.':
+    'Passe este código para seu par criar a conta dele neste PC, em “Recebi um convite”.';
+  $('tAssignee').innerHTML=
+    '<option value="ambos">Nós dois</option>'+
+    '<option value="'+esc(me.id)+'">'+esc(me.name)+' (eu)</option>'+
+    '<option value="parceiro">'+esc(me.partnerName||'Meu par')+'</option>';
+  renderHoje();renderPlans();renderTasks();renderShop();
+}
+function renderHoje(){
+  const t=todayStr();
+  const next=state.plans.find(p=>!p.done&&(!p.date||p.date>=t))||state.plans.find(p=>!p.done);
+  $('nextPlan').innerHTML=next?
+    '<div class="title" style="font-weight:700">'+esc(next.title)+'</div><p class="note">'+
+    esc([fmtDate(next.date),next.time,next.place].filter(Boolean).join(' · ')||'Sem data marcada')+'</p>':
+    '<p class="empty">Nenhum plano ainda.<br>Que tal marcar algo a dois? 💗</p>';
+  const due=state.tasks.filter(x=>!x.done&&x.due&&x.due<=t);
+  $('todayTasks').innerHTML=due.length?
+    '<div class="big">'+due.length+'</div><p class="note">'+due.slice(0,3).map(x=>esc(x.title)).join('<br>')+'</p>':
+    '<p class="empty">Nada vencendo hoje. 🎉</p>';
+  const pending=state.shopping.filter(x=>!x.bought);
+  const total=pending.reduce((s,x)=>s+Number(x.price||0),0);
+  $('shopSummary').innerHTML=pending.length?
+    '<div class="big">'+pending.length+' '+(pending.length===1?'item':'itens')+'</div><p class="note">Total estimado: '+money(total)+'</p>':
+    '<p class="empty">Lista vazia ou tudo comprado. 🛒</p>';
+}
+function itemHTML(kind,x,title,meta,done){
+  return '<div class="item'+(done?' done':'')+'">'+
+    '<button class="check'+(done?' on':'')+'" title="'+(done?'Desmarcar':'Marcar como feito')+'" onclick="toggleItem(\''+kind+'\',\''+x.id+'\')">'+(done?'✓':'')+'</button>'+
+    '<div class="main"><div class="title">'+title+'</div>'+(meta?'<div class="meta">'+meta+'</div>':'')+'</div>'+
+    '<div class="actions"><button class="ghost small" onclick="editItem(\''+kind+'\',\''+x.id+'\')">Editar</button>'+
+    '<button class="danger small" onclick="deleteItem(\''+kind+'\',\''+x.id+'\')">Excluir</button></div></div>';
+}
+function renderPlans(){
+  $('planList').innerHTML=state.plans.length?state.plans.map(p=>itemHTML('plan',p,esc(p.title),
+    esc([fmtDate(p.date),p.time,p.place,p.notes].filter(Boolean).join(' · ')),p.done)).join(''):
+    '<p class="empty">Nenhum plano ainda. Adicionem o primeiro aqui em cima 💗</p>';
+}
+function renderTasks(){
+  const t=todayStr();
+  $('taskList').innerHTML=state.tasks.length?state.tasks.map(x=>{
+    const late=!x.done&&x.due&&x.due<t;
+    const meta=esc(assigneeName(x.assignee))+(x.due?' · até '+fmtDate(x.due):'')+
+      (late?'<span class="tag late">atrasada</span>':(!x.done&&x.due===t?'<span class="tag">hoje</span>':''));
+    return itemHTML('task',x,esc(x.title),meta,x.done);
+  }).join(''):'<p class="empty">Nenhuma tarefa ainda. Casa em ordem por aqui ✨</p>';
+}
+function renderShop(){
+  const pending=state.shopping.filter(x=>!x.bought);
+  $('shopTotal').textContent=pending.length?money(pending.reduce((s,x)=>s+Number(x.price||0),0)):'';
+  $('shopList').innerHTML=state.shopping.length?state.shopping.map(x=>itemHTML('shop',x,
+    esc(x.name)+'<span class="tag">'+esc(x.category)+'</span>',
+    esc('Qtd: '+x.qty)+(x.price?' · '+money(x.price):''),x.bought)).join(''):
+    '<p class="empty">Lista vazia. O que está faltando em casa? 🛒</p>';
+}
+const lists={plan:'plans',task:'tasks',shop:'shopping'};
+const endpoints={plan:'/api/plans',task:'/api/tasks',shop:'/api/shopping'};
+async function toggleItem(kind,id){
+  const x=state[lists[kind]].find(i=>i.id===id);if(!x)return;
+  const copy={...x};
+  if(kind==='shop')copy.bought=!copy.bought;else copy.done=!copy.done;
+  await api(endpoints[kind]+'/'+id,'PUT',copy);await refresh();
+}
+async function deleteItem(kind,id){
+  if(!confirm('Excluir este item?'))return;
+  await api(endpoints[kind]+'/'+id,'DELETE');await refresh();toast('Item excluído.');
+}
+function editItem(kind,id){
+  const x=state[lists[kind]].find(i=>i.id===id);if(!x)return;
+  editing[kind]=id;
+  if(kind==='plan'){
+    showTab('planos');$('pTitle').value=x.title;$('pDate').value=x.date||'';
+    $('pTime').value=x.time||'';$('pPlace').value=x.place||'';$('pNotes').value=x.notes||'';
+    $('planFormTitle').textContent='Editar plano';$('planBtn').textContent='Salvar plano';
+    $('planCancel').classList.remove('hidden');
+  }else if(kind==='task'){
+    showTab('tarefas');$('tTitle').value=x.title;$('tDue').value=x.due||'';
+    $('tAssignee').value=(x.assignee==='ambos'||x.assignee===me.id)?x.assignee:'parceiro';
+    $('taskFormTitle').textContent='Editar tarefa';$('taskBtn').textContent='Salvar tarefa';
+    $('taskCancel').classList.remove('hidden');
+  }else{
+    showTab('compras');$('sName').value=x.name;$('sCategory').value=x.category;
+    $('sQty').value=x.qty;$('sPrice').value=x.price||'';
+    $('shopFormTitle').textContent='Editar item';$('shopBtn').textContent='Salvar item';
+    $('shopCancel').classList.remove('hidden');
+  }
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function resetPlanForm(){editing.plan=null;$('planForm').reset();
+  $('planFormTitle').textContent='Novo plano';$('planBtn').textContent='Adicionar plano';
+  $('planCancel').classList.add('hidden')}
+function resetTaskForm(){editing.task=null;$('taskForm').reset();
+  $('taskFormTitle').textContent='Nova tarefa';$('taskBtn').textContent='Adicionar tarefa';
+  $('taskCancel').classList.add('hidden')}
+function resetShopForm(){editing.shop=null;$('shopForm').reset();$('sQty').value='1';
+  $('shopFormTitle').textContent='Adicionar à lista';$('shopBtn').textContent='Adicionar item';
+  $('shopCancel').classList.add('hidden')}
+async function saveItem(kind,payload,reset,msg){
+  try{
+    if(editing[kind])await api(endpoints[kind]+'/'+editing[kind],'PUT',payload);
+    else await api(endpoints[kind],'POST',payload);
+    reset();await refresh();toast(msg);
+  }catch(ex){toast(ex.message)}
+}
+$('planForm').addEventListener('submit',e=>{e.preventDefault();
+  const old=editing.plan?state.plans.find(p=>p.id===editing.plan):null;
+  saveItem('plan',{title:$('pTitle').value,date:$('pDate').value,time:$('pTime').value,
+    place:$('pPlace').value,notes:$('pNotes').value,done:old?old.done:false},
+    resetPlanForm,'Plano salvo 💗')});
+$('taskForm').addEventListener('submit',e=>{e.preventDefault();
+  const old=editing.task?state.tasks.find(t=>t.id===editing.task):null;
+  saveItem('task',{title:$('tTitle').value,assignee:$('tAssignee').value,due:$('tDue').value,
+    done:old?old.done:false},resetTaskForm,'Tarefa salva ✨')});
+$('shopForm').addEventListener('submit',e=>{e.preventDefault();
+  const old=editing.shop?state.shopping.find(s=>s.id===editing.shop):null;
+  saveItem('shop',{name:$('sName').value,category:$('sCategory').value,qty:$('sQty').value||'1',
+    price:parseFloat($('sPrice').value)||0,bought:old?old.bought:false},
+    resetShopForm,'Item salvo 🛒')});
+$('profileForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  try{me=await api('/api/profile','POST',{name:$('profileName').value});await refresh();toast('Nome salvo 💗')}
+  catch(ex){toast(ex.message)}
+});
+async function copyInvite(){
+  try{await navigator.clipboard.writeText(me.inviteCode);toast('Código copiado: '+me.inviteCode);return}catch(e){}
+  try{
+    const ta=document.createElement('textarea');
+    ta.value=me.inviteCode;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    document.execCommand('copy');ta.remove();
+    toast('Código copiado: '+me.inviteCode);
+  }catch(e){toast('Seu código é '+me.inviteCode)}
+}
+async function newInvite(){
+  if(!confirm('Gerar outro código? O código atual para de funcionar.'))return;
+  me=await api('/api/invite/new','POST',{});await refresh();toast('Novo código gerado 💌');
+}
+async function logout(){
+  await api('/api/logout','POST',{});
+  me=null;state={plans:[],tasks:[],shopping:[]};
+  $('appView').classList.add('hidden');$('authView').classList.remove('hidden');
+  authMode('login');toast('Você saiu. Até já 💗');
+}
+(async()=>{
+  try{const v=await api('/api/version');$('authVersion').textContent=v.version;$('appVersion').textContent=v.version}catch(e){}
+  if(window.__INSTALADO__||new URLSearchParams(location.search).get('instalado'))
+    setTimeout(()=>toast('Instalado! Criei um atalho “Rotina do casal” na sua área de trabalho 💗'),400);
+  try{me=await api('/api/me');await enterApp()}catch(e){/* tela de abertura */}
+})();
+</script>
+</body>
+</html>
