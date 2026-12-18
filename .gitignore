@@ -1,0 +1,8 @@
+# Gerados na compilação/publicação (o GitHub Actions recria todos):
+# instalador e update.json vão para a release, não para o código.
+dist/
+*.exe
+app/resource_windows_amd64.syso
+app/icon.ico
+app/icon.png
+app/MicrosoftEdgeWebview2Setup.exe
