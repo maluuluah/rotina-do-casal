@@ -1,0 +1,40 @@
+{
+  "FixedFileInfo": {
+    "FileFlags": "00",
+    "FileFlagsMask": "3f",
+    "FileOS": "040004",
+    "FileSubType": "00",
+    "FileType": "01",
+    "FileVersion": {
+      "Build": 0,
+      "Major": 1,
+      "Minor": 2,
+      "Patch": 0
+    },
+    "ProductVersion": {
+      "Build": 0,
+      "Major": 1,
+      "Minor": 2,
+      "Patch": 0
+    }
+  },
+  "IconPath": "icon.ico",
+  "ManifestPath": "app.manifest",
+  "StringFileInfo": {
+    "Comments": "Planos, tarefas e compras do casal, salvos neste PC.",
+    "CompanyName": "Rotina do casal",
+    "FileDescription": "Rotina do casal - aplicativo para Windows",
+    "FileVersion": "1.2.0.0",
+    "InternalName": "RotinaDoCasal",
+    "LegalCopyright": "Rotina do casal",
+    "OriginalFilename": "Rotina-do-Casal-Instalador.exe",
+    "ProductName": "Rotina do casal",
+    "ProductVersion": "1.2.0.0"
+  },
+  "VarFileInfo": {
+    "Translation": {
+      "CharsetID": 1200,
+      "LangID": 1046
+    }
+  }
+}
