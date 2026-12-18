@@ -1,0 +1,220 @@
+name: Publicar versão
+
+# Publica o instalador e o update.json na release v<versão> sempre
+# que código novo chega na main (ou quando rodado na mão). A versão
+# vem de uma fonte única: app/VERSION. Para lançar uma versão nova,
+# aumente o número nesse arquivo, ajuste app/notas-da-versao.txt e
+# envie para a main. Criar/atualizar a release não dispara este
+# workflow de novo (ele só ouve push na main e execução manual),
+# então não há loop. Se a release da versão atual já existir com os
+# dois arquivos, nada é republicado, a menos que a execução manual
+# marque "forcar_publicacao".
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      forcar_publicacao:
+        description: "Republicar mesmo se a release desta versão já existir"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar-versao
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: windows-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Ler a versão (app/VERSION)
+        id: versao
+        shell: pwsh
+        run: |
+          $versao = (Get-Content app/VERSION -Raw).Trim()
+          if ($versao -notmatch '^\d+\.\d+\.\d+$') {
+            throw "app/VERSION inválido: '$versao' (esperado algo como 1.2.0)"
+          }
+          "version=$versao" >> $env:GITHUB_OUTPUT
+          Write-Host "Versão a publicar: $versao (release v$versao)"
+
+      - name: Verificar se esta versão já foi publicada
+        id: verificar
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCAR: ${{ inputs.forcar_publicacao }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $tag = "v${{ steps.versao.outputs.version }}"
+          $existe = $false
+          $completa = $false
+          $json = gh release view $tag --json assets 2>$null
+          if ($LASTEXITCODE -eq 0 -and $json) {
+            $existe = $true
+            $nomes = @((($json | ConvertFrom-Json).assets) | ForEach-Object { $_.name })
+            $completa = ($nomes -contains 'Rotina-do-Casal-Instalador.exe') -and
+                        ($nomes -contains 'update.json')
+          }
+          $publicar = (-not $completa) -or ($env:FORCAR -eq 'true')
+          "existe=$($existe.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "publicar=$($publicar.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          if ($publicar) {
+            Write-Host "Release $tag será criada/atualizada."
+          } else {
+            Write-Host "Release $tag já existe com instalador e update.json; nada a fazer. Aumente app/VERSION para lançar uma versão nova."
+          }
+
+      - name: Preparar o Go
+        if: steps.verificar.outputs.publicar == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+
+      - name: Preparar o Python (para gerar o ícone)
+        if: steps.verificar.outputs.publicar == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # O instalador oficial do componente de janela (WebView2) e o
+      # ícone não ficam no repositório como binários: são baixados/
+      # gerados aqui, a partir das fontes oficiais/do script.
+      - name: Baixar o componente de janela e gerar o ícone
+        if: steps.verificar.outputs.publicar == 'true'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" `
+            -OutFile app/MicrosoftEdgeWebview2Setup.exe
+          $bytes = [IO.File]::ReadAllBytes("app/MicrosoftEdgeWebview2Setup.exe")
+          if ($bytes.Length -lt 500KB -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+            throw "O instalador do WebView2 baixado não parece válido."
+          }
+          python -m pip install --quiet pillow
+          python scripts/gerar-icone.py
+
+      # versioninfo.json e app.manifest acompanham app/VERSION, para
+      # a versão nunca divergir entre programa, instalador e release.
+      - name: Ajustar a versão nos arquivos do executável
+        if: steps.verificar.outputs.publicar == 'true'
+        shell: pwsh
+        run: |
+          $versao = "${{ steps.versao.outputs.version }}"
+          $partes = $versao.Split('.') | ForEach-Object { [int]$_ }
+          $info = Get-Content app/versioninfo.json -Raw | ConvertFrom-Json
+          foreach ($campo in 'FileVersion', 'ProductVersion') {
+            $info.FixedFileInfo.$campo.Major = $partes[0]
+            $info.FixedFileInfo.$campo.Minor = $partes[1]
+            $info.FixedFileInfo.$campo.Patch = $partes[2]
+            $info.FixedFileInfo.$campo.Build = 0
+            $info.StringFileInfo.$campo = "$versao.0"
+          }
+          $info | ConvertTo-Json -Depth 10 |
+            Set-Content app/versioninfo.json -Encoding utf8
+          $manifest = Get-Content app/app.manifest -Raw
+          $manifest = $manifest -replace `
+            '(<assemblyIdentity version=")[^"]+(")', "`${1}$versao.0`${2}"
+          [IO.File]::WriteAllText((Resolve-Path app/app.manifest), $manifest,
+            [Text.UTF8Encoding]::new($false))
+
+      - name: Gerar ícone/versão do executável
+        if: steps.verificar.outputs.publicar == 'true'
+        shell: pwsh
+        working-directory: app
+        run: |
+          go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@latest
+          & "$(go env GOPATH)\bin\goversioninfo.exe" -64 `
+            -o resource_windows_amd64.syso versioninfo.json
+          if ($LASTEXITCODE -ne 0) { throw "goversioninfo falhou." }
+
+      - name: Testar
+        if: steps.verificar.outputs.publicar == 'true'
+        shell: pwsh
+        working-directory: app
+        env:
+          ROTINA_UPDATE_URL: "off"
+        run: go test ./...
+
+      - name: Compilar o instalador
+        if: steps.verificar.outputs.publicar == 'true'
+        shell: pwsh
+        working-directory: app
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+        run: |
+          New-Item -ItemType Directory -Force ../dist | Out-Null
+          go build -trimpath -ldflags="-s -w -H windowsgui" `
+            -o ../dist/Rotina-do-Casal-Instalador.exe .
+          if ($LASTEXITCODE -ne 0) { throw "A compilação falhou." }
+
+      # O update.json é o feed que o programa consulta ao abrir:
+      # https://github.com/maluuluah/rotina-do-casal/releases/latest/download/update.json
+      - name: Gerar o update.json
+        if: steps.verificar.outputs.publicar == 'true'
+        shell: pwsh
+        run: |
+          $versao = "${{ steps.versao.outputs.version }}"
+          $instalador = "dist/Rotina-do-Casal-Instalador.exe"
+          $notas = ""
+          if (Test-Path app/notas-da-versao.txt) {
+            $notas = (Get-Content app/notas-da-versao.txt -Raw).Trim()
+          }
+          if (-not $notas) {
+            $notas = "Versão $versao do Rotina do casal. Suas contas, planos, tarefas e compras são mantidos."
+          }
+          $manifesto = [ordered]@{
+            version     = $versao
+            downloadUrl = "https://github.com/maluuluah/rotina-do-casal/releases/latest/download/Rotina-do-Casal-Instalador.exe"
+            sha256      = (Get-FileHash $instalador -Algorithm SHA256).Hash.ToLower()
+            size        = (Get-Item $instalador).Length
+            notes       = $notas
+          }
+          [IO.File]::WriteAllText((Join-Path (Resolve-Path dist) "update.json"),
+            ($manifesto | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+          $textoRelease = $notas + "`n`n" +
+            "Baixe o **Rotina-do-Casal-Instalador.exe** abaixo e abra para " +
+            "instalar ou atualizar. Suas contas, planos, tarefas e compras " +
+            "salvos neste PC são mantidos."
+          [IO.File]::WriteAllText((Join-Path (Resolve-Path dist) "notas-release.md"),
+            $textoRelease, [Text.UTF8Encoding]::new($false))
+          Get-Content dist/update.json
+
+      - name: Criar ou atualizar a release
+        if: steps.verificar.outputs.publicar == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $versao = "${{ steps.versao.outputs.version }}"
+          $tag = "v$versao"
+          $arquivos = @("dist/Rotina-do-Casal-Instalador.exe", "dist/update.json")
+          if ("${{ steps.verificar.outputs.existe }}" -eq "true") {
+            gh release upload $tag @arquivos --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Falhou ao enviar os arquivos da release $tag." }
+            gh release edit $tag --title "Rotina do casal v$versao" `
+              --notes-file dist/notas-release.md --latest
+            if ($LASTEXITCODE -ne 0) { throw "Falhou ao atualizar a release $tag." }
+          } else {
+            $argumentos = @("release", "create", $tag) + $arquivos + @(
+              "--title", "Rotina do casal v$versao",
+              "--notes-file", "dist/notas-release.md", "--latest")
+            gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag" 2>$null | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              # Tag ainda não existe: cria apontando para este commit.
+              $argumentos += @("--target", $env:GITHUB_SHA)
+            }
+            gh @argumentos
+            if ($LASTEXITCODE -ne 0) { throw "Falhou ao criar a release $tag." }
+          }
+          Write-Host "Release $tag publicada com Rotina-do-Casal-Instalador.exe e update.json."
