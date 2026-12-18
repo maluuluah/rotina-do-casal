@@ -1,0 +1,1 @@
+Atualização automática ligada de verdade: o programa agora procura versões novas nas releases do GitHub ao abrir e pelo botão Verificar atualização, pede sua confirmação e confere a integridade antes de instalar, mantendo suas contas, planos, tarefas e compras.
